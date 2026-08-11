@@ -1,5 +1,1 @@
-*
-!*.cpp
-!*.hpp
-!.gitignore
-!*.csv
+/build

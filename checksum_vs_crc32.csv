@@ -1,5 +1,0 @@
-error_type,error_param,trials,both,checksum_only,crc_only,neither
-single,0,5000,5000,0,0,0
-two,0,5000,4833,0,167,0
-odd,3,5000,4987,0,13,0
-burst,5,5000,5000,0,0,0
