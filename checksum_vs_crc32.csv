@@ -1,0 +1,5 @@
+error_type,error_param,trials,both,checksum_only,crc_only,neither
+single,0,2000,2000,0,0,0
+two,0,2000,1935,0,65,0
+odd,3,2000,1995,0,5,0
+burst,5,2000,2000,0,0,0

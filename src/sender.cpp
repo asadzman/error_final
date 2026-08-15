@@ -1,25 +1,24 @@
 // sender.cpp
 
 // Reads the file, splits it into Ethernet-style frames (16B header +
-// 46..1500B payload), 
+// 46..1500B payload),
 #include "common.hpp"
-#include "schemes.hpp"
 #include "errors.hpp"
+#include "schemes.hpp"
 
+#include <algorithm>
 #include <arpa/inet.h>
+#include <fstream>
+#include <iostream>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
-
-#include <algorithm>
-#include <fstream>
-#include <iostream>
 #include <vector>
 
 namespace {
-const std::vector<u8> kSenderMac   = {0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0x01};
+const std::vector<u8> kSenderMac = {0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0x01};
 const std::vector<u8> kReceiverMac = {0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0x02};
-}
+} // namespace
 
 int main(int argc, char* argv[]) {
     if (argc < 4) {
@@ -35,19 +34,18 @@ int main(int argc, char* argv[]) {
     Scheme scheme;
     ErrorType errType;
     try {
-        scheme  = parseScheme(argv[2]);
+        scheme = parseScheme(argv[2]);
         errType = parseErrorType(argv[3]);
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         return 1;
     }
-    int errorParam = (argc > 4) ? std::stoi(argv[4])
-                                 : (errType == ErrorType::ODD ? 3 : 5);
+    int errorParam = (argc > 4) ? std::stoi(argv[4]) : (errType == ErrorType::ODD ? 3 : 5);
     double errorProb = (argc > 5) ? std::stod(argv[5]) : 0.5;
     const std::string ip = (argc > 6) ? argv[6] : DEFAULT_IP;
-    const int port       = (argc > 7) ? std::stoi(argv[7]) : DEFAULT_PORT;
+    const int port = (argc > 7) ? std::stoi(argv[7]) : DEFAULT_PORT;
 
-    //Read input:
+    // Read input:
     std::ifstream inf(inputPath, std::ios::binary);
     if (!inf) {
         std::cerr << "Can't open input file: " << inputPath << '\n';
@@ -56,14 +54,15 @@ int main(int argc, char* argv[]) {
     std::vector<u8> buf((std::istreambuf_iterator<char>(inf)), std::istreambuf_iterator<char>());
     std::cout << "Read " << buf.size() << " bytes from " << inputPath << '\n';
 
-    //Chunk into payload
+    // Chunk into payload
     std::vector<std::vector<u8>> chunks;
     if (buf.empty()) {
         chunks.emplace_back(); // still send one (empty) frame
     }
     for (std::size_t i = 0; i < buf.size(); i += DEFAULT_PAYLOAD_CAP) {
         std::size_t end = std::min(i + DEFAULT_PAYLOAD_CAP, buf.size());
-        chunks.emplace_back(buf.begin() + static_cast<long>(i), buf.begin() + static_cast<long>(end));
+        chunks.emplace_back(buf.begin() + static_cast<long>(i),
+                            buf.begin() + static_cast<long>(end));
     }
     std::cout << "Split into " << chunks.size() << " frame(s). Scheme=" << schemeName(scheme)
               << " error=" << errorTypeName(errType)
@@ -71,14 +70,19 @@ int main(int argc, char* argv[]) {
               << '\n';
 
     // ---- Connect to receiver ----
+    // address_fmily_internet, socket_stream(stp)
     int sock = socket(AF_INET, SOCK_STREAM, 0);
     if (sock < 0) {
         std::cerr << "socket() failed\n";
         return 1;
     }
+    // socket_address_internet
     sockaddr_in serv{};
+    // socket_internet_family
     serv.sin_family = AF_INET;
-    serv.sin_port   = htons(static_cast<u16>(port));
+    // socket_internet_port
+    serv.sin_port = htons(static_cast<u16>(port));
+    // internet_presentation_to_network
     if (inet_pton(AF_INET, ip.c_str(), &serv.sin_addr) != 1) {
         std::cerr << "Invalid IP address: " << ip << '\n';
         return 1;
@@ -109,10 +113,10 @@ int main(int argc, char* argv[]) {
     int errorsInjected = 0;
     for (std::size_t idx = 0; idx < chunks.size(); ++idx) {
         Header h;
-        h.sender_mac   = kSenderMac;
+        h.sender_mac = kSenderMac;
         h.receiver_mac = kReceiverMac;
-        h.seq_no       = static_cast<u16>(idx);
-        h.data_length  = static_cast<u16>(chunks[idx].size());
+        h.seq_no = static_cast<u16>(idx);
+        h.data_length = static_cast<u16>(chunks[idx].size());
 
         std::vector<u8> paddedPayload = padPayload(chunks[idx]);
         std::vector<u8> tail = computeTail(paddedPayload, scheme);
@@ -135,12 +139,12 @@ int main(int argc, char* argv[]) {
             break;
         }
         std::cout << "  frame " << idx << ": data=" << h.data_length << "B"
-                  << " tail=" << tail.size() << "B"
-                  << (willCorrupt ? "  [error injected]" : "") << '\n';
+                  << " tail=" << tail.size() << "B" << (willCorrupt ? "  [error injected]" : "")
+                  << '\n';
     }
 
     close(sock);
-    std::cout << "Done. Sent " << chunks.size() << " frame(s), corrupted "
-              << errorsInjected << ".\n";
+    std::cout << "Done. Sent " << chunks.size() << " frame(s), corrupted " << errorsInjected
+              << ".\n";
     return 0;
 }
