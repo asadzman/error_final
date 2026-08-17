@@ -6,8 +6,8 @@ benchmark tool that generates the comparison tables/graphs the report asks for.
 ## Build
 
 ```bash
-make            # builds sender, receiver, benchmark
-make clean
+make          # Compiles sender, receiver, benchmark, and adversarial tools
+make clean    # Removes build/ and out/ directories
 ```
 
 ## 1. Run the live sender/receiver demo
@@ -15,7 +15,7 @@ make clean
 Receiver side:
 
 ```bash
-./build/receiver output.bin 5050
+./build/receiver --output received_data.bin --port 9000
 ```
 
 ### If on different computer: find receiver ip address
@@ -30,7 +30,7 @@ ipconfig
 Sender side:
 
 ````bash
-./build/sender input.txt <scheme> <error_type> [param] [error_probab:0.5] [ip:127.0.0.1] [port:5050]
+./build/sender --input input.txt --scheme crc32 --error burst --param 8 --prob 0.5 --ip 127.0.0.1 --port 9000
 
 # scheme:     checksum | crc8 | crc10 | crc16 | crc32
 # error_type: none | single | two | odd | burst
@@ -57,7 +57,9 @@ ping <receiver ip> ## for connectivity
 ## 2. Generate report data
 
 ```bash
-./benchmark 5000 100     # 5000 trials per combo, 100-byte payloads
+make bench
+# or manually:
+./build/benchmark --trials 500 --payload 518 --seed 42 --outdir out
 ```
 
 Produces:

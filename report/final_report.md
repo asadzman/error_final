@@ -3,6 +3,7 @@ title: Computer Networks Laboratory Report
 author: Asaduz Zaman
 date:
 ---
+
 <!-- https://github.com/yzane/vscode-markdown-pdf/issues/331 -->
 <div align="center">
 
@@ -43,7 +44,7 @@ date:
 
 **Institution:** Jadavpur University
 
-**Submission Date:** 17 August 2026
+**Submission Date:** 18 August 2026
 
 <div style="page-break-after: always;"></div>
 ---
@@ -272,21 +273,10 @@ Benchmarked over **2,000 trials per (scheme, error-type) combination** using `st
 
 ![detection_rate](../out/plots/detection_rate.png)
 
-<!-- | Scheme   | Single Bit | Two Isolated | Odd Errors | Burst Errors            | -->
-<!-- | -------- | ---------- | ------------ | ---------- | ----------------------- | -->
-<!-- | Checksum | 100%       | ~99%         | 100%       | ~95%                    | -->
-<!-- | CRC-8    | 100%       | ~99%         | 100%       | 100% (bursts ≤ 8 bits)  | -->
-<!-- | CRC-32   | 100%       | 100%         | 100%       | 100% (bursts ≤ 32 bits) | -->
 
 ### 4.2 Execution Time:
 
 ![timing](../out/plots/timing.png)
-
-<!-- | Scheme   | Avg Encode Time | Avg Verify Time | Peak RSS  | -->
-<!-- | -------- | --------------- | --------------- | --------- | -->
-<!-- | Checksum | ~450 ns         | ~480 ns         | ~3,200 KB | -->
-<!-- | CRC-8    | ~800 ns         | ~820 ns         | ~3,200 KB | -->
-<!-- | CRC-32   | ~1,500 ns       | ~1,550 ns       | ~3,200 KB | -->
 
 <div style="page-break-after: always;"></div>
 
@@ -320,6 +310,10 @@ If the injected error `E(x)` is an exact multiple of `G(x)`, then `E(x) mod G(x)
 
 ## Comments
 
-This assignment was most valuable for the "construct a counter-example" requirement (Cases 2 and 3) — implementing Checksum and CRC in isolation is fairly mechanical, but _deliberately engineering_ an error that one scheme misses forced a much deeper understanding of _why_ each algorithm works, not just _that_ it works. The polynomial-division intuition behind CRC (in particular, why an error that's a multiple of the generator is invisible) was the most non-obvious part and took the most iteration to get right.
+- This assignment has helped me in understanding the different error detection schemes
+  immensely, by researching and implementing them. It has also helped in understanding the
+  demerits of a detection scheme, and how such demerits are overcome by other detection
+  scheme.
 
-The difficulty was moderate: the checksum implementation was straightforward, but getting CRC-10's bit-level alignment correct, and reasoning precisely about _which_ error patterns are guaranteed to be caught by a given polynomial degree, took noticeably longer than expected. A possible improvement to the assignment brief itself would be to require at least one benchmark with a **table-driven CRC** implementation alongside the naive bit-wise one, since the ~2–3× slowdown reported in Section "Results" is really an artifact of _not_ optimizing CRC, not an inherent property of the algorithm — that distinction is easy for a first-time implementer to miss.
+- Implementing the socket connection in c++ language has made me appreciate the
+  actual networking utility provided in higher level languages more
