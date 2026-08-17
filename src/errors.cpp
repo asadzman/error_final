@@ -1,85 +1,80 @@
 #include "errors.hpp"
-#include <random>
-#include <unordered_set>
+#include <cstdlib>
 #include <stdexcept>
+#include <unordered_set>
 
-// anonymous namespace. fn private to this file
 namespace {
-    std::mt19937& rng() {
-        static std::mt19937 gen(std::random_device{}());
-        return gen;
-    }
-
-    inline void flipBit(std::vector<u8>& data, int bitPos) {
-        data[bitPos / 8] ^= static_cast<u8>(1u << (bitPos % 8));
-    }
+std::mt19937& globalRng() {
+    static std::mt19937 gen(std::random_device{}());
+    return gen;
 }
-
-void injectErrorSingleBit(std::vector<u8>& data) {
-    if (data.empty()) return;
-    std::uniform_int_distribution<int> bit_choose(0, static_cast<int>(data.size()) * 8 - 1);
-    flipBit(data, bit_choose(rng()));
+void flipBit(std::vector<u8>& data, int bitPos) {
+    data[bitPos / 8] ^= static_cast<u8>(1u << (bitPos % 8));
 }
+} // namespace
 
-void injectErrorTwoIsolated(std::vector<u8>& data) {
-    if (data.size() < 2) return;
-    int totalBits = static_cast<int>(data.size()) * 8;
-    std::uniform_int_distribution<int> bit_choose(0, totalBits - 1);
+void seedGlobalRng(std::uint32_t seed) { globalRng().seed(seed); }
 
-    int pos1 = bit_choose(rng());
-    int pos2 = bit_choose(rng());
-    // keep them atlest 2 position apart
-    while (pos2 == pos1 || std::abs(pos2 - pos1) < 2) {
-        pos2 = bit_choose(rng());
-    }
-    flipBit(data, pos1);
-    flipBit(data, pos2);
-}
+ErrorPattern ErrorPattern::generate(std::size_t totalBytes, ErrorType type, int param,
+                                    std::mt19937& rng) {
+    ErrorPattern pat;
+    const int totalBits = static_cast<int>(totalBytes) * 8;
+    if (totalBits <= 0 || type == ErrorType::NONE) return pat;
+    std::uniform_int_distribution<int> bit(0, totalBits - 1);
 
-void injectErrorOddNumber(std::vector<u8>& data, int num_errors) {
-    if (num_errors % 2 == 0)
-        throw std::invalid_argument("injectErrorOddNumber: num_errors must be odd");
-    int totalBits = static_cast<int>(data.size()) * 8;
-    if (num_errors > totalBits)
-        throw std::invalid_argument("injectErrorOddNumber: num_errors exceeds available bits");
-
-    std::uniform_int_distribution<int> bit_choose(0, totalBits - 1);
-    std::unordered_set<int> chosen;
-    while (static_cast<int>(chosen.size()) < num_errors) {
-        chosen.insert(bit_choose(rng()));
-    }
-    for (int pos : chosen) flipBit(data, pos);
-}
-
-void injectErrorBurst(std::vector<u8>& data, int burst_length) {
-    if (data.empty()) return;
-    int totalBits = static_cast<int>(data.size()) * 8;
-    if (burst_length < 2) burst_length = 2;
-    if (burst_length > totalBits) burst_length = totalBits;
-
-    std::uniform_int_distribution<int> start_choose(0, totalBits - burst_length);
-    int start = start_choose(rng());
-
-    // first and last bit are always error
-    std::bernoulli_distribution coin(0.5);
-    flipBit(data, start);
-    flipBit(data, start + burst_length - 1);
-    for (int i = 1; i < burst_length - 1; ++i) {
-        if (coin(rng())) flipBit(data, start + i);
-    }
-}
-
-bool shouldInjectError(double probability) {
-    std::bernoulli_distribution coin(probability);
-    return coin(rng());
-}
-
-void injectError(std::vector<u8>& data, ErrorType type, int param) {
     switch (type) {
-        case ErrorType::NONE:         return;
-        case ErrorType::SINGLE_BIT:   injectErrorSingleBit(data); return;
-        case ErrorType::TWO_ISOLATED: injectErrorTwoIsolated(data); return;
-        case ErrorType::ODD:          injectErrorOddNumber(data, param % 2 == 1 ? param : param + 1); return;
-        case ErrorType::BURST:        injectErrorBurst(data, param); return;
+    case ErrorType::SINGLE_BIT:
+        pat.bits.push_back(bit(rng));
+        break;
+
+    case ErrorType::TWO_ISOLATED: {
+        if (totalBits < 2) throw std::invalid_argument("frame too small for two errors");
+        int p1 = bit(rng), p2 = bit(rng);
+        for (int guard = 0; p2 == p1 && guard < 1000; ++guard) p2 = bit(rng);
+        if (p2 == p1) p2 = (p1 + 1) % totalBits; // deterministic fallback
+        pat.bits = {p1, p2};
+        break;
     }
+    case ErrorType::ODD: {
+        int k = (param % 2 == 1) ? param : param + 1;
+        if (k > totalBits) k = (totalBits % 2 == 1) ? totalBits : totalBits - 1;
+        if (k <= 0) throw std::invalid_argument("frame too small for odd errors");
+        std::unordered_set<int> chosen;
+        while (static_cast<int>(chosen.size()) < k) chosen.insert(bit(rng));
+        pat.bits.assign(chosen.begin(), chosen.end());
+        break;
+    }
+    case ErrorType::BURST: {
+        int len = std::max(2, param);
+        if (len > totalBits) len = totalBits;
+        std::uniform_int_distribution<int> start(0, totalBits - len);
+        std::bernoulli_distribution coin(0.5);
+        int s = start(rng);
+        // By definition, first and last bits of a burst are always corrupted.
+        pat.bits.push_back(s);
+        pat.bits.push_back(s + len - 1);
+        for (int i = 1; i < len - 1; ++i)
+            if (coin(rng)) pat.bits.push_back(s + i);
+        break;
+    }
+    case ErrorType::NONE: break;
+    }
+    return pat;
+}
+
+void ErrorPattern::applyTo(std::vector<u8>& data) const {
+    for (int b : bits)
+        if (b < static_cast<int>(data.size()) * 8) flipBit(data, b);
+}
+
+bool shouldInjectError(double probability, std::mt19937& rng) {
+    return std::bernoulli_distribution(probability)(rng);
+}
+bool shouldInjectError(double probability) { return shouldInjectError(probability, globalRng()); }
+
+void injectError(std::vector<u8>& data, ErrorType type, int param, std::mt19937& rng) {
+    ErrorPattern::generate(data.size(), type, param, rng).applyTo(data);
+}
+void injectError(std::vector<u8>& data, ErrorType type, int param) {
+    injectError(data, type, param, globalRng());
 }
